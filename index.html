@@ -439,13 +439,14 @@
     var cnt = Math.min(target, PCOUNT);
     for (i = 0; i < cnt; i++) {
       var p = pts[i % pts.length];
-      out.pos[i*3] = (p[0]-W/2)*k;
-      out.pos[i*3+1] = (H/2-p[1])*k + cam.cy;
+      var dupJ = (i >= pts.length) ? (Math.random()-0.5)*6 : 0;
+      out.pos[i*3] = (p[0]-W/2)*k + dupJ*k;
+      out.pos[i*3+1] = (H/2-p[1])*k + dupJ*k + cam.cy;
       out.pos[i*3+2] = (Math.random()-0.5)*0.35;
       out.col[i*3] = Math.min(1, p[2]/255*1.35);
       out.col[i*3+1] = Math.min(1, p[3]/255*1.3);
       out.col[i*3+2] = Math.min(1, p[4]/255*1.3);
-      out.siz[i] = (opts.size || 0.0058) + Math.random()*0.0024;
+      out.siz[i] = (opts.size || 0.024) + Math.random()*0.009;
     }
     // 余量：环绕暗星尘，画面不空
     for (; i < PCOUNT; i++) {
@@ -535,7 +536,7 @@
     return out;
   }
 
-  /* 银河系：连续螺旋 + 高斯抖动 + 弥散星尘 */
+  /* 星云：满屏星尘 + 亮星 + 星环（参考视频里的效果） */
   function gauss() {
     var u = 0, v = 0;
     while (u === 0) u = Math.random();
@@ -545,7 +546,7 @@
   function shapeGalaxy() {
     var out = blankShape();
     var n = 0;
-    var R = 3.1;
+    var R = 4.6;
     function push(x, y, z, r, g, b, s) {
       if (n >= PCOUNT) return;
       out.pos[n*3]=x; out.pos[n*3+1]=y; out.pos[n*3+2]=z;
@@ -553,41 +554,50 @@
       out.siz[n]=s; n++;
     }
     var i;
-    // 核球（暖黄）
-    for (i = 0; i < 1500; i++) {
-      var rr = Math.pow(Math.random(), 0.5) * 0.52;
-      var th = Math.random()*6.2832;
-      var ph = Math.acos(2*Math.random()-1);
-      push(Math.sin(ph)*Math.cos(th)*rr,
-           Math.cos(ph)*rr*0.62,
-           Math.sin(ph)*Math.sin(th)*rr,
-           1.0, 0.95, 0.78, 0.011 + Math.random()*0.006);
-    }
-    // 双旋臂（连续相位，半径越大转得越多）
-    for (i = 0; i < 7600; i++) {
-      var t = Math.pow(Math.random(), 0.58);
-      var rad = 0.22 + t * R;
-      var arm = (i % 2 === 0) ? 0 : Math.PI;
-      var theta = arm + rad * 2.6 + gauss() * (0.10 + 0.07*t);
-      var jr = gauss() * (0.03 + 0.06*t);
-      var x = Math.cos(theta) * (rad + jr);
-      var z = Math.sin(theta) * (rad + jr);
-      var y = gauss() * (0.04 + 0.15*Math.exp(-rad*1.1));
-      var warm = Math.exp(-rad*0.72);
+    // 星尘主体：中心密集，向外稀薄，带一点旋涡扰动
+    for (i = 0; i < 8600; i++) {
+      var rr = Math.pow(Math.random(), 1.55) * R;
+      var th = Math.random() * 6.2832;
+      var swirl = Math.sin(rr * 1.9 + th * 2.0) * 0.16 * (1 - rr/R);
+      var a = th + swirl;
+      var x = Math.cos(a) * rr + gauss() * 0.10;
+      var z = Math.sin(a) * rr + gauss() * 0.10;
+      var y = gauss() * (0.06 + 0.42 * Math.exp(-rr * 1.6));
+      var t = Math.min(1, rr / R);
       push(x, y, z,
+           0.86 - t * 0.30,
+           0.82 - t * 0.34,
            1.0,
-           0.96 + warm*0.04,
-           1.0,
-           0.0075 + Math.random()*0.006);
+           0.0055 + Math.random() * 0.0075);
     }
-    // 弥散星（无相位，铺满盘面，很暗）
-    var dust = 0;
-    while (n < PCOUNT && dust++ < 3000) {
-      var a2 = Math.random()*6.2832;
-      var r2 = Math.pow(Math.random(), 0.7) * R * 1.25;
-      var y2 = gauss() * (0.03 + 0.10*Math.exp(-r2));
-      push(Math.cos(a2)*r2, y2, Math.sin(a2)*r2,
-           0.50, 0.50, 0.78, 0.0042);
+    // 亮星：大颗、偏白，随机撒在盘面
+    for (i = 0; i < 520; i++) {
+      var rr2 = Math.pow(Math.random(), 1.2) * R * 1.15;
+      var th2 = Math.random() * 6.2832;
+      var y2 = gauss() * (0.05 + 0.30 * Math.exp(-rr2 * 1.5));
+      push(Math.cos(th2) * rr2, y2, Math.sin(th2) * rr2,
+           1.0, 0.96, 1.0,
+           0.010 + Math.random() * 0.014);
+    }
+    // 三圈星环
+    for (var ring = 0; ring < 3; ring++) {
+      var R0 = 1.8 + ring * 1.05;
+      var cnt = 700 - ring * 120;
+      for (var k = 0; k < cnt; k++) {
+        var ar = Math.random() * 6.2832;
+        var rj = R0 + gauss() * (0.035 + ring * 0.02);
+        push(Math.cos(ar) * rj, gauss() * 0.035, Math.sin(ar) * rj,
+             0.80, 0.86, 1.0, 0.0045 + Math.random() * 0.004);
+      }
+    }
+    // 补齐
+    var guard = 0;
+    while (n < PCOUNT && guard++ < 8000) {
+      var r3 = Math.pow(Math.random(), 1.4) * R * 1.2;
+      var a3 = Math.random() * 6.2832;
+      var t3 = Math.min(1, r3 / R);
+      push(Math.cos(a3)*r3, gauss()*0.10, Math.sin(a3)*r3,
+           1.0 - t3*0.6, 0.95 - t3*0.6, 1.0, 0.005 + Math.random()*0.006);
     }
     return out;
   }
@@ -860,7 +870,7 @@
 
   function setShape(shape, fast) {
     var s;
-    if (shape.kind === 'num') s = shapeGlyphs(String(shape.n), { wRatio: 0.9, hRatio: 0.38, size: 0.0062, yRatio: 0.46, weight: 500, target: 4200 });
+    if (shape.kind === 'num') s = shapeGlyphs(String(shape.n), { wRatio: 0.92, hRatio: 0.40, size: 0.024, yRatio: 0.47, weight: 300, target: 4000 });
     else if (shape.kind === 'text') s = shapeGlyphs(shape.text || '', { lines: shape.lines, wRatio: shape.wRatio || 0.84, hRatio: 0.17, size: 0.0055, yRatio: 0.46, weight: 500, target: 4200 });
     else if (shape.kind === 'cake') s = shapeCake();
     else if (shape.kind === 'galaxy') s = shapeGalaxy();
@@ -892,7 +902,6 @@
     pendingShape = s;
     morph = 'burst';
     morphT = 0;
-    playWhoosh();
   }
 
   var pendingShape = null;
@@ -922,7 +931,7 @@
       playTick();
       setHint('', false);
     } else if (name === 'newyear') {
-      setShape({ kind: 'text', text: '新的一岁' }, false);
+      setShape({ kind: 'text', lines: ['新的', '一岁'], wRatio: 0.88 }, false);
       setHint('轻点继续', true);
     } else if (name === 'cake') {
       cam.tEl = 0.30; cam.tAz = 0;
@@ -931,10 +940,10 @@
       setHint('轻点继续', true);
     } else if (name === 'finaltext') {
       blowBtn.classList.remove('show');
-      setShape({ kind: 'text', lines: ['生日快乐，', '菊哥'], wRatio: 0.88 }, false);
+      setShape({ kind: 'text', lines: ['生日快乐', '菊哥'], wRatio: 0.90 }, false);
       setHint('轻点继续', true);
     } else if (name === 'galaxy') {
-      cam.tEl = 0.52; cam.az = 0; cam.tAz = 0;
+      cam.tEl = 0.30; cam.az = 0; cam.tAz = 0;
       setShape({ kind: 'galaxy' }, false);
       setHint('', false);
     }
@@ -1038,7 +1047,7 @@
     updateStage(dt);
 
     // 相机距离随场景变化
-    var targetDist = (stage === 'galaxy') ? 9.9 : 8.5;
+    var targetDist = (stage === 'galaxy') ? 8.2 : 8.5;
     cam.tDist += (targetDist - cam.tDist) * Math.min(1, dt*1.2);
     cam.dist += (cam.tDist - cam.dist) * Math.min(1, dt*2);
     cam.az += (cam.tAz - cam.az) * Math.min(1, dt*4);
@@ -1263,15 +1272,6 @@
     cycleCopy();
     setTimeout(hideHint, 9000);
   }
-  function tryAuto() {
-    if (started) return;
-    initAudio();
-    if (!AC) return;
-    var p = AC.resume ? AC.resume() : null;
-    if (p && p.then) p.then(function () { if (AC.state === 'running' && !started) startShow(); }).catch(function () {});
-  }
-  document.addEventListener('WeixinJSBridgeReady', function () { tryAuto(); }, false);
-  setTimeout(tryAuto, 300);
 
   document.getElementById('gateBtn').addEventListener('click', function (e) { e.stopPropagation(); startShow(); });
   gateEl.addEventListener('click', function (e) { if (e.target === gateEl) startShow(); });
